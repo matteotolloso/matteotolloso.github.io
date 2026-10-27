@@ -86,7 +86,7 @@ h2{
 }
 
 .dated, .plain, .pubs{ list-style:none; margin:0; padding:0; }
-.dated li{ display:flex; gap: 18px; margin-bottom: 8px; }
+.dated li{ display:flex; gap: 18px; margin-bottom: 10px; }
 .dated span{
   flex: 0 0 96px;
   color: var(--muted);
@@ -94,10 +94,13 @@ h2{
   font-variant-numeric: tabular-nums;
   padding-top: 1px;
 }
+.dated li > div{ flex:1; min-width:0; }
+.dated .sub{ color: var(--muted); font-size: 15px; }
 .plain li{ margin-bottom: 6px; }
 
 .pubs li{ margin-bottom: 18px; }
-.pubs .title{ font-weight: 600; }
+.pubs .title{ display:block; font-weight: 600; color: var(--text); }
+.pubs a.title{ color: var(--accent); }
 .pubs .authors{ color: var(--muted); font-size: 15px; }
 .pubs .authors b{ color: var(--text); font-weight: 500; }
 .pubs .venue{ font-size: 15px; font-style: italic; color: rgba(255,255,255,0.78); }
