@@ -1,88 +1,139 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Matteo Tolloso | PhD Student — University of Pisa</title>
-  <meta name="description" content="Matteo Tolloso — PhD student at University of Pisa. Atomistic simulations, uncertainty quantification, graph neural networks." />
+  <title>Matteo Tolloso | PhD Student, University of Pisa</title>
+  <meta name="description" content="Matteo Tolloso, PhD student in Artificial Intelligence at the University of Pisa. Uncertainty quantification for graph neural networks and atomistic models." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
-  <canvas id="sim" aria-hidden="true"></canvas>
-  <div class="veil" aria-hidden="true"></div>
-
-  <div class="wrap">
-    <div class="card">
-      <div class="topbar">
-        <div class="brand">
-          <div class="dot"></div>
-          <div class="brand-meta">
-            <strong>Matteo Tolloso</strong>
-            <span>PhD Student · University of Pisa</span>
-          </div>
-          <img class="brand-photo" src="assets/mt.jpeg" alt="Profile picture" />
-        </div>
-
+  <main class="page">
+    <header class="head">
+      <img class="photo" src="assets/mt.jpeg" alt="Matteo Tolloso" />
+      <div class="head-meta">
+        <h1>Matteo Tolloso</h1>
+        <p class="role">PhD Student in Artificial Intelligence · University of Pisa</p>
         <nav class="links">
-          <!-- Cambia questi link con i tuoi -->
-          <a class="chip" href="mailto:matteo.tolloso@phd.unipi.it" title="Email">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 6h16v12H4V6Z" stroke="currentColor" stroke-width="1.6"/><path d="m4 7 8 6 8-6" stroke="currentColor" stroke-width="1.6"/></svg>
-            Email
-          </a>
-          <a class="chip" href="https://github.com/MatteoTolloso" target="_blank" rel="noopener" title="GitHub">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.46-1.18-1.12-1.5-1.12-1.5-.92-.64.07-.63.07-.63 1.02.07 1.56 1.06 1.56 1.06.9 1.56 2.37 1.11 2.95.85.09-.66.35-1.11.64-1.37-2.22-.26-4.56-1.13-4.56-5.02 0-1.11.39-2.02 1.03-2.73-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.04.8-.23 1.65-.34 2.5-.34s1.7.11 2.5.34c1.9-1.31 2.75-1.04 2.75-1.04.55 1.41.2 2.45.1 2.71.64.71 1.03 1.62 1.03 2.73 0 3.9-2.34 4.76-4.57 5.02.36.31.68.93.68 1.88v2.78c0 .26.18.57.69.48A10 10 0 0 0 12 2Z" fill="currentColor"/></svg>
-            GitHub
-          </a>
-          <a class="chip" href="https://www.linkedin.com/in/MatteoTolloso" target="_blank" rel="noopener" title="LinkedIn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6.5 9.5V18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 6.5h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M10 18v-4.6c0-2.4 3.5-2.6 3.5 0V18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13.5 13c0-2.8 4-3 4 0v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            LinkedIn
-          </a>
+          <a href="mailto:matteo.tolloso@phd.unipi.it">Email</a>
+          <a href="https://github.com/matteotolloso" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://www.linkedin.com/in/matteotolloso" target="_blank" rel="noopener">LinkedIn</a>
+          <a href="https://orcid.org/0009-0002-1025-7363" target="_blank" rel="noopener">ORCID</a>
         </nav>
       </div>
+      <canvas id="sim" class="sim" title="A 2D Lennard-Jones cluster. Click to heat it up."></canvas>
+    </header>
 
-      <div class="main">
-        <section class="hero">
-          <h1><span class="hero-bold">Uncertainty</span> and <span class="hero-bold">Graph Neural Networks</span> for <span class="hero-bold">Atomistic Simulations</span></h1>
-          <div class="subtitle">
-            <br>
-            I study machine-learning methods for molecular modelling:
-            graph neural networks, uncertainty quantification, and atomistic simulation workflows.
-          </div>
+    <section>
+      <p>
+        I am a third-year PhD student in the Italian National PhD Program in AI for Society at the University of Pisa,
+        supervised by Davide Bacciu and co-supervised by Alina Sîrbu.
+        My research is about <em>knowing when a model does not know</em>: uncertainty quantification for graph neural networks
+        and machine-learned interatomic potentials.
+      </p>
+      <p>
+        I work on set-valued uncertainty for GNNs (Credal and Random-Set GNNs), on long-range propagation in graphs (the ECHO benchmark),
+        and on how multi-fidelity training reshapes the uncertainty of atomistic models, with Luigi Bonati (IIT).
+        Before the PhD I built GNN-based real-time recommenders as an ML Engineer intern at H&amp;M, and worked on protein language-model embeddings and single-cell data.
+      </p>
+      <ul class="tags">
+        <li>Uncertainty quantification</li>
+        <li>Graph neural networks</li>
+        <li>Atomistic ML</li>
+        <li>Multi-fidelity &amp; active learning</li>
+      </ul>
+    </section>
 
-          <div class="badges">
-            <div class="badge"><b>Atomistic</b> MD / potentials</div>
-            <div class="badge"><b>UQ</b> calibration &amp; reliability</div>
-            <div class="badge"><b>GNN</b> molecular graphs</div>
-            <div class="badge"><b>ML4Science</b> data-efficient models</div>
-          </div>
+    <section>
+      <h2>News</h2>
+      <ul class="dated">
+        <li><span>Feb 2027</span><div>Upcoming: six-month visit to <b>UKAEA</b> (Culham, UK), on uncertainty for fusion-plasma surrogates.</div></li>
+        <li><span>Dec 2026</span><div>Upcoming at <b>NeurIPS 2026</b>: Random-Set GNNs (poster) and an oral at the RPS workshop on multi-fidelity UQ.</div></li>
+        <li><span>Oct 2026</span><div>Started work on active learning across fidelities for atomistic models, with IIT.</div></li>
+        <li><span>Sep 2026</span><div>Co-organized the NN4G+ special session at ICANN 2026, Padua.</div></li>
+        <li><span>Jun 2026</span><div>Organized the <a href="https://log26pisa.github.io" target="_blank" rel="noopener">Learning on Graphs Italian meetup</a> in Pisa.</div></li>
+        <li><span>Apr 2026</span><div>Presented ECHO at <b>ICLR 2026</b>, Rio de Janeiro.</div></li>
+      </ul>
+    </section>
 
-          <div class="about">
+    <section>
+      <h2>Publications</h2>
+      <p class="note">* equal contribution</p>
+      <ol class="pubs">
+        <li>
+          <div class="title">Random-Set Graph Neural Networks</div>
+          <div class="authors">T. Woodley*, <b>M. Tolloso</b>*, D. Bacciu, S. K. Manchingal, F. Cuzzolin</div>
+          <div class="venue">NeurIPS 2026</div>
+        </li>
+        <li>
+          <div class="title">Multi-Fidelity Transfer Learning Reshapes Uncertainty Quantification in Atomistic Models</div>
+          <div class="authors"><b>M. Tolloso</b>, D. Bacciu, L. Bonati</div>
+          <div class="venue">Representations for the Physical Sciences workshop @ NeurIPS 2026 · Oral</div>
+        </li>
+        <li>
+          <div class="title">From gene correlations to cell clusters: COTAN improved scRNA-seq analysis</div>
+          <div class="authors">S. G. Galfrè, M. Fantozzi, A. Sîrbu, I. Testa, <b>M. Tolloso</b>, A. Alberti, C. Priami, F. Morandin</div>
+          <div class="venue">NAR Genomics and Bioinformatics, 2026 · <a href="https://doi.org/10.1093/nargab/lqag048" target="_blank" rel="noopener">paper</a></div>
+        </li>
+        <li>
+          <div class="title">Can You Hear Me Now? A Benchmark for Long-Range Graph Propagation</div>
+          <div class="authors">L. Miglior*, <b>M. Tolloso</b>*, A. Gravina, D. Bacciu</div>
+          <div class="venue">ICLR 2026 · <a href="https://arxiv.org/abs/2512.17762" target="_blank" rel="noopener">arXiv</a></div>
+        </li>
+        <li>
+          <div class="title">Credal Graph Neural Networks</div>
+          <div class="authors"><b>M. Tolloso</b>, D. Bacciu</div>
+          <div class="venue">Epistemic Intelligence in Machine Learning workshop @ EurIPS 2025 · <a href="https://arxiv.org/abs/2512.02722" target="_blank" rel="noopener">arXiv</a></div>
+        </li>
+        <li>
+          <div class="title">Real-time and personalized product recommendations for large e-commerce platforms</div>
+          <div class="authors"><b>M. Tolloso</b>, D. Bacciu, S. Mokarizadeh, M. Varesi</div>
+          <div class="venue">ICANN 2025 · <a href="https://doi.org/10.1007/978-3-032-04549-2_23" target="_blank" rel="noopener">paper</a></div>
+        </li>
+        <li>
+          <div class="title">How much do DNA and protein deep embeddings preserve biological information?</div>
+          <div class="authors"><b>M. Tolloso</b>, S. G. Galfrè, M. Podda, A. Sîrbu, C. Priami</div>
+          <div class="venue">CMSB 2024 · <a href="https://doi.org/10.1007/978-3-031-71671-3_15" target="_blank" rel="noopener">paper</a></div>
+        </li>
+      </ol>
+    </section>
 
-          </div>
-        </section>
+    <section>
+      <h2>Experience</h2>
+      <ul class="dated">
+        <li><span>2027</span><div><b>Visiting researcher</b>, UKAEA, Culham, UK (upcoming, Feb – Jul)</div></li>
+        <li><span>2024 – now</span><div><b>PhD student in AI</b>, University of Pisa</div></li>
+        <li><span>2024</span><div><b>Machine Learning Engineer intern</b>, H&amp;M Group, Stockholm</div></li>
+        <li><span>2023 – 24</span><div><b>Research assistant</b>, single-cell RNA sequencing, University of Pisa</div></li>
+        <li><span>2023</span><div><b>Research fellow</b>, protein embeddings, University of Pisa</div></li>
+      </ul>
+    </section>
 
-        <aside class="side">
-          <div class="panel">
-            <h3>Bio</h3>
-            <div class="panel-copy">
-              Matteo Tolloso is a PhD student in Artificial Intelligence at the University of Pisa, working on graph neural networks, epistemic uncertainty quantification, and scientific machine learning for atomistic simulations. <br><br>
-              He previously worked as a Machine Learning Engineer Intern at H&amp;M, where he developed real-time recommendation systems and scalable training/inference pipelines with graph-based continual learning methods. <br><br>
-              His research spans both theory and applications, with publications including ICLR 2026 (ECHO benchmark), Eurips 2025 workshop (Credal Graph Neural Networks), and CMSB 2024 in computational biology.
-            </div>
-          </div>
-        </aside>
-      </div>
+    <section>
+      <h2>Education</h2>
+      <ul class="dated">
+        <li><span>2024 – now</span><div><b>PhD in Artificial Intelligence</b>, University of Pisa</div></li>
+        <li><span>2024</span><div><b>MSc in Computer Science</b> (AI curriculum), University of Pisa · 110/110 with honors</div></li>
+        <li><span>2022</span><div><b>BSc in Computer Science</b>, University of Pisa · 110/110 with honors</div></li>
+      </ul>
+    </section>
 
-      <div class="footer">
-        <div>© <span id="year"></span> Matteo Tolloso</div>
-      </div>
-    </div>
-  </div>
+    <section>
+      <h2>Service</h2>
+      <ul class="plain">
+        <li>Organizer: Learning on Graphs Italian meetup (Pisa, 2026); NN4G+ special session @ ICANN 2026</li>
+        <li>Program committee: RPS workshop @ NeurIPS 2026; Graphs Across AI workshop @ IEEE WCCI 2026</li>
+        <li>Reviewer: Neural Networks; Computational and Structural Biotechnology Journal</li>
+      </ul>
+    </section>
+
+    <footer class="foot">© <span id="year"></span> Matteo Tolloso</footer>
+  </main>
 
   <script src="js/main.js"></script>
 </body>
