@@ -33,6 +33,7 @@ There is no automated check, so verify in a browser:
 
 ## Content
 
+- **Stable URL:** `https://matteotolloso.github.io/assets/mt.jpeg` is linked from external profiles (e.g. the NeurIPS registration "Picture url"). Never rename, move or delete `assets/mt.jpeg`. To change the photo, overwrite the file in place or add a new file next to it.
 - Site copy is in English. Code comments are mixed: the `P` parameter comments in `js/main.js` are in Italian. Match the language of the surrounding comments.
 - All content lives directly in `index.html`. Escape `&` as `&amp;`.
 - Facts come from Matteo's career knowledge base in `/raid/m.tolloso/curriculum/knowledge/` (profile, publications, experience, service). Don't add claims that aren't there. Follow its rules: under-review papers without venue, never list rejected submissions, mark future events as "upcoming" and update them once they've happened.
