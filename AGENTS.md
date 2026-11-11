@@ -11,6 +11,7 @@ index.html     # all page content: header, about, publications, experience, educ
 css/style.css  # all styles; design tokens in :root
 js/main.js     # footer year + the small Lennard-Jones cluster animated in the header
 assets/        # mt.jpeg (profile photo); profile-placeholder.svg is currently unused
+talks/uqmf/    # RPS @ NeurIPS 2026 oral deck (reveal.js, self-contained); a copy of talk/ from the mace repo, edit it there and re-copy
 ```
 
 The only external dependency is the Inter font from Google Fonts.
