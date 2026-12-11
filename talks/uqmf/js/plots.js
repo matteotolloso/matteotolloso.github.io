@@ -39,6 +39,8 @@
       .attr("transform", o.rotate ? `rotate(${o.rotate},${x},${y})` : null);
   }
 
+  const halo = (t) => t.attr("paint-order", "stroke").attr("stroke", "white").attr("stroke-width", 7).attr("stroke-linejoin", "round");
+
   function title(g, x, y, letter, str, size = FS.title) {
     const t = g.append("text").attr("x", x).attr("y", y).attr("fill", INK);
     if (letter) t.append("tspan").text(letter + " ").attr("font-weight", 800).attr("font-size", FS.letter);
@@ -471,7 +473,7 @@
 
   FIGS.acquisition = {
     w: 900, h: 620,
-    build(svg) {
+    build(svg, onlyA = false) {
       const A = D.acquisition, H = 620;
       const ax0 = 86, ax1 = 470, top = 64, base = H - 104;
       const Y = d3.scaleLinear().domain([-0.3, 3.4]).range([base, top]);
@@ -482,7 +484,7 @@
       yAxis(g, Y, ax0, [0, 1, 2, 3], d3.format("~g"));
       g.append("line").attr("x1", ax0).attr("x2", ax1).attr("y1", base).attr("y2", base).attr("stroke", "#444").attr("stroke-width", 1.3);
       g.append("line").attr("x1", ax0).attr("x2", ax1).attr("y1", Y(0)).attr("y2", Y(0)).attr("stroke", "#555").attr("stroke-width", 1.5);
-      title(g, ax0 - 30, top - 26, "a", "Held-out Energy-OOD");
+      title(g, ax0 - 30, top - 26, onlyA ? "" : "a", "Held-out Energy-OOD");
       text(g, 22, (top + base) / 2, "gain over random (meV/atom)  →", { rotate: -90, anchor: "middle", size: 19 });
       const steps = { "HF-only": [], "LF→HF": [] };
       PROTOCOLS.forEach((p) => {
@@ -505,6 +507,7 @@
         });
         text(g, X(d3.mean(xs[p])), base + 66, p, { anchor: "middle", size: 22, weight: 700, color: PCOL[p] });
       });
+      if (onlyA) return [(anim) => steps["HF-only"].forEach((f) => f(anim)), (anim) => steps["LF→HF"].forEach((f) => f(anim))];
       // (b) energy quantiles of the selected configurations, one panel per protocol
       const bx0 = 580, bx1 = 892, Q = A.quantiles, edges = Q.bins;
       const XB = d3.scaleLinear().domain([0.55, 1.0]).range([bx0, bx1]);
@@ -697,6 +700,633 @@
       return [(anim) => ra(0, 100, 2200, anim, 400), (anim) => rb(0, 100, 2200, anim),
         (anim) => { tr(gap, anim, 700).attr("opacity", 0.13); tr(gl, anim, 700, 200).attr("opacity", 1); }];
     },
+  };
+
+  // ------------------------------------------------------------------ opening schematics (illustrations)
+
+  const ELC = { C: "#4a4a4a", H: "#f4f4f4", O: "#d9412b", N: "#3466c2" };
+  const MOLS = {
+    ethanol: { atoms: [["C", 0, 0], ["C", 0.95, 0.45], ["O", 1.9, 0], ["H", -0.45, 0.85], ["H", -0.6, -0.55], ["H", 0.15, -0.95],
+      ["H", 0.65, 1.35], ["H", 1.35, 1.3], ["H", 2.7, 0.45]], bonds: [[0, 1], [1, 2], [0, 3], [0, 4], [0, 5], [1, 6], [1, 7], [2, 8]] },
+    formaldehyde: { atoms: [["C", 0, 0], ["O", 1.1, 0], ["H", -0.6, 0.8], ["H", -0.6, -0.8]], bonds: [[0, 1, 2], [0, 2], [0, 3]] },
+    methylamine: { atoms: [["C", 0, 0], ["N", 1.05, 0], ["H", -0.5, 0.85], ["H", -0.5, -0.85], ["H", -0.98, 0], ["H", 1.55, 0.85], ["H", 1.55, -0.85]],
+      bonds: [[0, 1], [0, 2], [0, 3], [0, 4], [1, 5], [1, 6]] },
+    water: { atoms: [["O", 0, 0], ["H", 0.8, 0.6], ["H", -0.8, 0.6]], bonds: [[0, 1], [0, 2]] },
+    hcn: { atoms: [["H", 0, 0], ["C", 0.85, 0], ["N", 1.95, 0]], bonds: [[0, 1], [1, 2, 3]] },
+    formamide: { atoms: [["N", 0, 0], ["C", 1, 0.45], ["O", 2, 0], ["H", -0.5, 0.85], ["H", -0.5, -0.85], ["H", 1, 1.45]],
+      bonds: [[0, 1], [1, 2, 2], [0, 3], [0, 4], [1, 5]] },
+    acetaldehyde: { atoms: [["C", 0, 0], ["C", 1, 0.45], ["O", 2, 0], ["H", -0.45, 0.85], ["H", -0.55, -0.6], ["H", 0.2, -0.95], ["H", 1, 1.45]],
+      bonds: [[0, 1], [1, 2, 2], [0, 3], [0, 4], [0, 5], [1, 6]] },
+  };
+
+  /* Ball-and-stick glyph of a small molecule, centred at (cx, cy); s = pixels per bond length. */
+  function mol(g, name, cx, cy, s, stretch = null) {
+    const m = MOLS[name], grp = g.append("g").attr("transform", `translate(${cx},${cy})`);
+    let pts = m.atoms.map(([e, x, y]) => [e, x, y]);
+    if (stretch) pts = pts.map(([e, x, y], i) => [e, x + (stretch[i] || [0, 0])[0], y + (stretch[i] || [0, 0])[1]]);
+    const mx = d3.mean(pts, (p) => p[1]), my = d3.mean(pts, (p) => p[2]);
+    const P = pts.map(([e, x, y]) => [e, (x - mx) * s, -(y - my) * s]);
+    for (const [i, j, order = 1] of m.bonds) {
+      const [, x1, y1] = P[i], [, x2, y2] = P[j], L = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
+      const offs = order === 1 ? [0] : order === 2 ? [-0.09, 0.09] : [-0.13, 0, 0.13];
+      for (const o of offs) grp.append("line").attr("x1", x1 + nx * o * s).attr("y1", y1 + ny * o * s)
+        .attr("x2", x2 + nx * o * s).attr("y2", y2 + ny * o * s).attr("stroke", "#7d8589").attr("stroke-width", Math.max(2, s * 0.07));
+    }
+    for (const [e, x, y] of P) grp.append("circle").attr("cx", x).attr("cy", y).attr("r", (e === "H" ? 0.2 : 0.31) * s)
+      .attr("fill", ELC[e]).attr("stroke", e === "H" ? "#9aa0a3" : "white").attr("stroke-width", 1.6);
+    return grp;
+  }
+
+  // Shared 1-D energy landscape: reference (double well) and a model that is right near its
+  // training data and has a spurious deep minimum far from it. Synthetic, for illustration.
+  const sig = (z) => 1 / (1 + Math.exp(-z));
+  const E_REF = (x) => 0.9 * (x * x - 1) ** 2 - 0.25 * x;
+  const E_MOD = (x) => E_REF(x) - 4.4 * sig((x - 0.6) / 0.1) * Math.exp(-(((x - 1.35) / 0.32) ** 2));
+  const DATA_X = d3.range(-1.45, -0.3, 0.085);
+  const HOLE = 1.33;
+
+  function landscape(svg, x0, x1, top, base, ydom) {
+    const X = d3.scaleLinear().domain([-1.75, 1.95]).range([x0, x1]), Y = d3.scaleLinear().domain(ydom).range([base, top]);
+    const g = svg.append("g"), id = uid("clipL");
+    g.append("clipPath").attr("id", id).append("rect").attr("x", x0).attr("y", top - 10).attr("width", x1 - x0).attr("height", base - top + 10);
+    const arr = arrowDefs(svg, "#444");
+    g.append("line").attr("x1", x0).attr("x2", x0).attr("y1", base).attr("y2", top - 14).attr("stroke", "#444").attr("stroke-width", 1.6).attr("marker-end", arr);
+    g.append("line").attr("x1", x0).attr("x2", x1 + 14).attr("y1", base).attr("y2", base).attr("stroke", "#444").attr("stroke-width", 1.6).attr("marker-end", arr);
+    text(g, x0 - 16, (top + base) / 2, "energy", { rotate: -90, anchor: "middle", size: 24 });
+    text(g, (x0 + x1) / 2, base + 38, "atomic configuration", { anchor: "middle", size: 24 });
+    const xs = d3.range(-1.75, 1.951, 0.01);
+    const path = (f) => d3.line().x((x) => X(x)).y((x) => Y(f(x)))(xs);
+    const plot = g.append("g").attr("clip-path", `url(#${id})`);
+    return { X, Y, g, plot, xs, path };
+  }
+
+  function refCurve(L, anim, delay = 0) {
+    const p = L.plot.append("path").attr("d", L.path(E_REF)).attr("fill", "none").attr("stroke", INK).attr("stroke-width", 3.4);
+    const len = p.node().getTotalLength();
+    p.attr("stroke-dasharray", `${len} ${len}`).attr("stroke-dashoffset", anim ? len : 0);
+    if (anim) p.transition().delay(delay).duration(1400).ease(d3.easeCubicInOut).attr("stroke-dashoffset", 0);
+    return p;
+  }
+
+  function dataDots(L, anim, delay = 0) {
+    return DATA_X.map((x, i) => {
+      const c = L.plot.append("circle").attr("cx", L.X(x)).attr("cy", L.Y(E_REF(x))).attr("r", anim ? 0 : 7)
+        .attr("fill", "#13897d").attr("stroke", "white").attr("stroke-width", 1.4);
+      if (anim) c.transition().delay(delay + i * 50).duration(400).ease(d3.easeBackOut).attr("r", 7);
+      return c;
+    });
+  }
+
+  function modelCurve(L, anim, delay = 0) {
+    const p = L.plot.append("path").attr("d", L.path(E_MOD)).attr("fill", "none").attr("stroke", "#e05a2b").attr("stroke-width", 4);
+    const len = p.node().getTotalLength();
+    p.attr("stroke-dasharray", `${len} ${len}`).attr("stroke-dashoffset", anim ? len : 0);
+    if (anim) p.transition().delay(delay).duration(1800).ease(d3.easeCubicInOut).attr("stroke-dashoffset", 0);
+    return p;
+  }
+
+  /* Formaldehyde with element letters, drawn so that the atoms can move (forces, dynamics).
+     xy in bond lengths (y up); s = pixels per bond length. Returns {set(xy), px(xy)}. */
+  const FORM = { el: ["C", "O", "H", "H"], xy: [[0, 0], [1.2, 0], [-0.62, 0.85], [-0.62, -0.85]], bonds: [[0, 1, 2], [0, 2], [0, 3]] };
+  const FORM_C = [d3.mean(FORM.xy, (p) => p[0]), d3.mean(FORM.xy, (p) => p[1])];
+
+  function bigMol(g, cx, cy, s) {
+    const grp = g.append("g").attr("transform", `translate(${cx},${cy})`);
+    const bl = grp.append("g"), al = grp.append("g");
+    const px = (xy) => xy.map(([x, y]) => [cx + (x - FORM_C[0]) * s, cy - (y - FORM_C[1]) * s]);
+    const atoms = FORM.el.map((e) => {
+      const a = al.append("g"), r = (e === "H" ? 0.2 : 0.31) * s;
+      a.append("circle").attr("r", r).attr("fill", ELC[e]).attr("stroke", e === "H" ? "#9aa0a3" : "white").attr("stroke-width", 2);
+      a.append("text").text(e).attr("text-anchor", "middle").attr("dominant-baseline", "central")
+        .attr("font-size", r * 0.95).attr("font-weight", 700).attr("fill", e === "H" ? "#4a4a4a" : "white");
+      return a;
+    });
+    const set = (xy) => {
+      const P = px(xy).map(([x, y]) => [x - cx, y - cy]);
+      bl.selectAll("*").remove();
+      for (const [i, j, order = 1] of FORM.bonds) {
+        const [x1, y1] = P[i], [x2, y2] = P[j], L = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
+        const offs = order === 1 ? [0] : [-0.1, 0.1];
+        for (const o of offs) bl.append("line").attr("x1", x1 + nx * o * s).attr("y1", y1 + ny * o * s)
+          .attr("x2", x2 + nx * o * s).attr("y2", y2 + ny * o * s).attr("stroke", "#7d8589").attr("stroke-width", s * 0.07);
+      }
+      atoms.forEach((a, i) => a.attr("transform", `translate(${P[i][0]},${P[i][1]})`));
+    };
+    set(FORM.xy);
+    return { grp, set, px };
+  }
+
+  /* "(x_i, y_i)" with real subscripts. */
+  function coordLabel(g, x, y, i, size = 22) {
+    const t = g.append("text").attr("x", x).attr("y", y).attr("text-anchor", "middle").attr("font-size", size).attr("fill", MUTED);
+    t.append("tspan").text("(x");
+    t.append("tspan").text(i).attr("baseline-shift", "sub").attr("font-size", size * 0.7);
+    t.append("tspan").text(", y");
+    t.append("tspan").text(i).attr("baseline-shift", "sub").attr("font-size", size * 0.7);
+    t.append("tspan").text(")");
+    return t;
+  }
+
+  /* Slide 2: positions in, energy out. */
+  FIGS.pes_model = {
+    w: 940, h: 340,
+    build(svg) {
+      const g = svg.append("g"), arr = arrowDefs(svg, "#444"), s = 105, cy = 175;
+      const m = bigMol(g, 175, cy, s);
+      m.grp.attr("opacity", 0);
+      const P = m.px(FORM.xy);
+      const labs = g.append("g").attr("opacity", 0);
+      coordLabel(labs, P[0][0] + 30, P[0][1] - 44, 1);
+      coordLabel(labs, P[1][0], P[1][1] + 66, 2);
+      coordLabel(labs, P[2][0], P[2][1] - 34, 3);
+      coordLabel(labs, P[3][0], P[3][1] + 50, 4);
+      const a1 = g.append("line").attr("x1", 350).attr("x2", 350).attr("y1", cy).attr("y2", cy).attr("stroke", "#444").attr("stroke-width", 2.6).attr("marker-end", arr);
+      const box = g.append("g").attr("opacity", 0);
+      box.append("rect").attr("x", 420).attr("y", cy - 60).attr("width", 190).attr("height", 120).attr("rx", 16).attr("fill", "#e9f1f0").attr("stroke", "#13897d").attr("stroke-width", 2.4);
+      text(box, 515, cy - 8, "ML model", { anchor: "middle", size: 27, weight: 700 });
+      text(box, 515, cy + 28, "(MACE)", { anchor: "middle", size: 22, color: MUTED });
+      const a2 = g.append("line").attr("x1", 620).attr("x2", 620).attr("y1", cy).attr("y2", cy).attr("stroke", "#444").attr("stroke-width", 2.6).attr("marker-end", arr);
+      const eLab = g.append("g").attr("opacity", 0);
+      text(eLab, 790, cy + 22, "E", { anchor: "middle", size: 72, weight: 800, color: "#13897d" });
+      text(eLab, 790, cy + 72, "energy of the", { anchor: "middle", size: 23, color: MUTED });
+      text(eLab, 790, cy + 100, "specific configuration", { anchor: "middle", size: 23, color: MUTED });
+      return [(anim) => {
+        tr(m.grp, anim, 500, 200).attr("opacity", 1); tr(labs, anim, 500, 600).attr("opacity", 1);
+        tr(a1, anim, 500, 1000).attr("x2", 408);
+        tr(box, anim, 500, 1300).attr("opacity", 1);
+        tr(a2, anim, 500, 1700).attr("x2", 690);
+        tr(eLab, anim, 500, 2100).attr("opacity", 1);
+      }];
+    },
+  };
+
+  /* Slide 3: the same molecule with a force on every atom; then it moves along them (MD). */
+  FIGS.forces = {
+    w: 760, h: 520,
+    build(svg) {
+      const g = svg.append("g"), s = 130, cx = 360, cy = 265;
+      // two vibration modes (bond lengths); force = -(w^2 D cos) per mode, a harmonic illustration
+      const D1 = [[0.02, 0.05], [0, -0.08], [-0.13, -0.09], [-0.12, 0.1]];
+      const D2 = [[0.03, 0], [-0.02, 0], [0.035, -0.05], [-0.035, -0.05]];
+      const w1 = 2 * Math.PI * 3, w2 = 2 * Math.PI * 5;
+      const posAt = (t) => FORM.xy.map(([x, y], i) => [x + D1[i][0] * Math.cos(w1 * t) + D2[i][0] * Math.cos(w2 * t + 1),
+        y + D1[i][1] * Math.cos(w1 * t) + D2[i][1] * Math.cos(w2 * t + 1)]);
+      const forceAt = (t) => FORM.xy.map((_, i) => [0, 1].map((k) => -(w1 * w1 * D1[i][k] * Math.cos(w1 * t) + w2 * w2 * D2[i][k] * Math.cos(w2 * t + 1))));
+      const f0 = d3.max(forceAt(0), (f) => Math.hypot(...f)), K = 120 / f0;
+      const trails = g.append("g");
+      const tpaths = FORM.el.map((e) => trails.append("path").attr("fill", "none").attr("stroke", ELC[e] === "#f4f4f4" ? "#9aa0a3" : ELC[e])
+        .attr("stroke-width", 3).attr("stroke-linejoin", "round").attr("opacity", 0.45));
+      const m = bigMol(g, cx, cy, s);
+      const arrF = arrowDefs(svg, "#e05a2b");
+      const arrows = FORM.el.map(() => g.append("line").attr("stroke", "#e05a2b").attr("stroke-width", 6).attr("stroke-linecap", "round").attr("marker-end", arrF));
+      const fLab = g.append("g").attr("opacity", 0);
+      const place = (t, grow = 1) => {
+        const xy = posAt(t), P = m.px(xy), F = forceAt(t);
+        m.set(xy);
+        arrows.forEach((a, i) => {
+          const r = (FORM.el[i] === "H" ? 0.2 : 0.31) * s, L = Math.hypot(...F[i]) * K * grow, ux = F[i][0] / Math.hypot(...F[i]), uy = -F[i][1] / Math.hypot(...F[i]);
+          a.attr("x1", P[i][0] + ux * r).attr("y1", P[i][1] + uy * r).attr("x2", P[i][0] + ux * (r + L)).attr("y2", P[i][1] + uy * (r + L))
+            .attr("opacity", L > 10 ? 1 : 0);
+        });
+        return P;
+      };
+      place(0, 1);
+      const tip = [+arrows[2].attr("x2"), +arrows[2].attr("y2")];
+      place(0, 0);
+      halo(text(fLab, tip[0] + 14, tip[1] - 6, "force", { size: 27, weight: 700, color: "#e05a2b", baseline: "central" }));
+      const T = 1;
+      return [
+        (anim) => {
+          if (!anim) { place(0, 1); fLab.attr("opacity", 1); return; }
+          g.transition().delay(500).duration(900).ease(d3.easeCubicOut).tween("grow", () => (u) => place(0, u));
+          tr(fLab, anim, 500, 1300).attr("opacity", 1);
+        },
+        (anim) => {
+          tr(fLab, anim, 300).attr("opacity", 0);
+          const hist = FORM.el.map(() => []);
+          const draw = (t) => { const P = place(t); P.forEach((p, i) => hist[i].push(p)); tpaths.forEach((p, i) => p.attr("d", d3.line()(hist[i]))); };
+          if (!anim) { for (let k = 0; k <= 250; k++) draw((k / 250) * T); return; }
+          g.transition().duration(5000).ease(d3.easeLinear).tween("md", () => (u) => draw(u * T));
+        },
+      ];
+    },
+  };
+
+  /* Slide 4: one configuration, two quantum-chemistry methods, labels for the ML model. */
+  FIGS.fidelity = {
+    w: 1320, h: 500,
+    build(svg) {
+      const g = svg.append("g"), arr = arrowDefs(svg, "#444");
+      const mg = g.append("g").attr("opacity", 0);
+      mol(mg, "ethanol", 115, 250, 44);
+      text(mg, 115, 345, "configuration", { anchor: "middle", size: 23, color: MUTED });
+      const meter = (p, x, y, label, k, color) => {
+        text(p, x, y, label, { size: 21, color: MUTED, baseline: "central" });
+        for (let i = 0; i < 5; i++) p.append("circle").attr("cx", x + 113 + i * 26).attr("cy", y).attr("r", 9)
+          .attr("fill", i < k ? color : "white").attr("stroke", color).attr("stroke-width", 2);
+      };
+      const path = (y, o) => {
+        const p = g.append("g").attr("opacity", 0), y0 = y - 75;
+        p.append("path").attr("d", `M215,250 C260,250 260,${y} 320,${y}`).attr("fill", "none").attr("stroke", "#444").attr("stroke-width", 2.4).attr("marker-end", arr);
+        p.append("rect").attr("x", 330).attr("y", y0).attr("width", 570).attr("height", 150).attr("rx", 16).attr("fill", o.fill).attr("stroke", o.stroke).attr("stroke-width", 2.4);
+        text(p, 356, y0 + 48, o.name, { size: 32, weight: 700 });
+        text(p, 356, y0 + 84, o.method, { size: 22, color: MUTED });
+        text(p, 356, y0 + 116, o.method2, { size: 22, color: MUTED });
+        meter(p, 665, y0 + 46, "accuracy", o.acc, "#13897d");
+        meter(p, 665, y0 + 86, "cost", o.cost, "#e05a2b");
+        p.append("line").attr("x1", 908).attr("x2", 950).attr("y1", y).attr("y2", y).attr("stroke", "#444").attr("stroke-width", 2.4).attr("marker-end", arr);
+        const e = p.append("text").attr("x", 958).attr("y", y).attr("dominant-baseline", "central").attr("font-size", 44).attr("font-weight", 800).attr("font-style", "italic").attr("fill", INK);
+        e.append("tspan").text("E");
+        e.append("tspan").text(o.sub).attr("baseline-shift", "sub").attr("font-size", 24).attr("font-style", "normal");
+        p.append("path").attr("d", `M1040,${y} C1070,${y} 1070,250 1092,250`).attr("fill", "none").attr("stroke", "#444").attr("stroke-width", 2.4).attr("marker-end", arr);
+        return p;
+      };
+      const lf = path(130, { fill: "#f7f5d4", stroke: "#b8b06a", name: "Low fidelity", method: "e.g. DFT", method2: "density functional theory", acc: 3, cost: 1, sub: "LF" });
+      const hf = path(370, { fill: "#d9f1cc", stroke: "#74ab5f", name: "High fidelity", method: "e.g. CCSD(T)", method2: "coupled cluster", acc: 5, cost: 5, sub: "HF" });
+      const box = g.append("g").attr("opacity", 0);
+      box.append("rect").attr("x", 1100).attr("y", 185).attr("width", 215).attr("height", 130).attr("rx", 16).attr("fill", "#e9f1f0").attr("stroke", "#13897d").attr("stroke-width", 2.4);
+      text(box, 1207, 240, "training data", { anchor: "middle", size: 26, weight: 700 });
+      text(box, 1207, 276, "for the ML model", { anchor: "middle", size: 22, color: MUTED });
+      return [
+        (anim) => { tr(mg, anim, 500, 200).attr("opacity", 1); tr(lf, anim, 600, 700).attr("opacity", 1); tr(box, anim, 500, 1300).attr("opacity", 1); },
+        (anim) => tr(hf, anim, 600).attr("opacity", 1),
+      ];
+    },
+  };
+
+  /* Slide 6: model right near its data, wrong far from it; a trajectory falls into a spurious minimum.
+     Static (user, 2026-12-11): the slide shows the final state directly, no animation. */
+  FIGS.failure = {
+    w: 960, h: 600,
+    build(svg) {
+      const L = landscape(svg, 80, 920, 40, 540, [-4.7, 3.6]);
+      let ref, dots, model;
+      const leg = svg.append("g").attr("opacity", 0);
+      const leg2 = svg.append("g").attr("opacity", 0);
+      leg.append("line").attr("x1", 120).attr("x2", 160).attr("y1", 440).attr("y2", 440).attr("stroke", INK).attr("stroke-width", 3.4);
+      text(leg, 170, 440, "reference (quantum chemistry)", { size: 22, baseline: "central" });
+      leg.append("circle").attr("cx", 140).attr("cy", 476).attr("r", 7).attr("fill", "#13897d");
+      text(leg, 170, 476, "training data", { size: 22, baseline: "central" });
+      leg2.append("line").attr("x1", 120).attr("x2", 160).attr("y1", 512).attr("y2", 512).attr("stroke", "#e05a2b").attr("stroke-width", 4);
+      text(leg2, 170, 512, "ML model", { size: 22, baseline: "central", color: "#e05a2b" });
+      const ball = L.g.append("circle").attr("r", 15).attr("fill", "#2f6fc0").attr("stroke", "white").attr("stroke-width", 2).attr("opacity", 0);
+      const trail = L.g.append("path").attr("fill", "none").attr("stroke", "#2f6fc0").attr("stroke-width", 3).attr("stroke-dasharray", "3,6");
+      const xh = L.X(HOLE), arrE = arrowDefs(svg, "#c0443d");
+      const err = L.g.append("g").attr("opacity", 0);
+      err.append("line").attr("x1", xh + 34).attr("x2", xh + 34).attr("y1", L.Y(E_MOD(HOLE)) - 10).attr("y2", L.Y(E_REF(HOLE)) + 10)
+        .attr("stroke", "#c0443d").attr("stroke-width", 3).attr("marker-start", arrE).attr("marker-end", arrE);
+      halo(text(err, xh + 46, L.Y((E_MOD(HOLE) + E_REF(HOLE)) / 2), "error", { size: 24, weight: 700, color: "#c0443d", baseline: "central" }));
+      const hl = halo(text(L.g, xh - 30, L.Y(E_MOD(HOLE)) + 6, "spurious minimum", { size: 24, weight: 700, color: "#c0443d", anchor: "end", baseline: "central" })).attr("opacity", 0);
+      const place = (x) => ball.attr("cx", L.X(x)).attr("cy", L.Y(E_MOD(x)) - 17);
+      const parts = [
+        (anim) => { ref = refCurve(L, anim, 200); dots = dataDots(L, anim, 900); tr(leg, anim, 500, 300).attr("opacity", 1); },
+        (anim) => { model = modelCurve(L, anim); tr(leg2, anim, 500).attr("opacity", 1); },
+        (anim) => {
+          const x0 = -1.1, ease = d3.easeCubicIn, at = (t) => x0 + (HOLE - x0) * ease(t), pts = [];
+          const draw = () => trail.attr("d", d3.line().x((x) => L.X(x)).y((x) => L.Y(E_MOD(x)) - 17)(pts));
+          if (!anim) { for (let t = 0; t <= 1; t += 0.01) pts.push(at(t)); draw(); place(HOLE); ball.attr("opacity", 1); err.attr("opacity", 1); hl.attr("opacity", 1); return; }
+          place(x0);
+          ball.transition().duration(300).attr("opacity", 1).transition().duration(2600).tween("md", () => (t) => { const x = at(t); pts.push(x); place(x); draw(); });
+          tr(hl, anim, 500, 2900).attr("opacity", 1);
+          tr(err, anim, 500, 3300).attr("opacity", 1);
+        },
+      ];
+      return [(anim) => parts.forEach((f) => f(false))];
+    },
+  };
+
+  /* Slide 4: the same model with an error bar that grows away from the data. */
+  FIGS.wish = {
+    w: 960, h: 600,
+    build(svg) {
+      const L = landscape(svg, 80, 920, 40, 540, [-4.7, 3.6]);
+      const sd = (x) => { const d = Math.max(0, x + 0.3, -1.45 - x); return 0.1 + 1.86 * d ** 1.7; };
+      const band = L.plot.append("path").attr("fill", "#e05a2b").attr("opacity", 0.16);
+      const bandAt = (k) => band.attr("d", d3.area().x((x) => L.X(x)).y0((x) => L.Y(E_MOD(x) - k * sd(x))).y1((x) => L.Y(E_MOD(x) + k * sd(x)))(L.xs));
+      bandAt(0);
+      refCurve(L, false); dataDots(L, false); modelCurve(L, false);
+      const lab = text(L.g, L.X(-0.45), L.Y(2.6), "uncertainty grows away from the data", { size: 23, color: "#c0443d", anchor: "middle", weight: 600 }).attr("opacity", 0);
+      const xh = L.X(HOLE), arrE = arrowDefs(svg, "#c0443d"), arrB = arrowDefs(svg, "#e05a2b");
+      const cal = L.g.append("g").attr("opacity", 0);
+      cal.append("line").attr("x1", xh + 44).attr("x2", xh + 44).attr("y1", L.Y(E_MOD(HOLE)) - 10).attr("y2", L.Y(E_REF(HOLE)) + 10)
+        .attr("stroke", "#c0443d").attr("stroke-width", 3).attr("marker-start", arrE).attr("marker-end", arrE);
+      halo(text(cal, xh + 56, L.Y((E_MOD(HOLE) + E_REF(HOLE)) / 2), "error", { size: 23, weight: 700, color: "#c0443d", baseline: "central" }));
+      cal.append("line").attr("x1", xh - 44).attr("x2", xh - 44).attr("y1", L.Y(E_MOD(HOLE)) - 10).attr("y2", L.Y(E_MOD(HOLE) + sd(HOLE)) + 10)
+        .attr("stroke", "#e05a2b").attr("stroke-width", 3).attr("marker-start", arrB).attr("marker-end", arrB);
+      halo(text(cal, xh - 56, L.Y(E_MOD(HOLE) + sd(HOLE) / 2), "error bar", { size: 23, weight: 700, color: "#e05a2b", baseline: "central", anchor: "end" }));
+      return [
+        (anim) => {
+          if (!anim) bandAt(1);
+          else band.transition().delay(300).duration(1500).ease(d3.easeCubicOut).tween("b", () => (t) => bandAt(t));
+          tr(lab, anim, 500, 1200).attr("opacity", 1);
+        },
+        (anim) => tr(cal, anim, 600).attr("opacity", 1),
+      ];
+    },
+  };
+
+  /* Slide 12 recap: one box per paper result figure (Figs. 2-6), each a reduced, quickly animated version.
+     Box k appears at step k-1 (box 1 on slide entry); real data from D, as in the full figures. */
+  const MW = 460, MH = 230, ML = 62, MR = 446, MT = 18, MB = 178;
+  function miniBox(k, play) {
+    return {
+      w: MW, h: MH,
+      build(svg) {
+        const g = svg.append("g"), run = play(g, svg);
+        return d3.range(5).map((i) => (i === k - 1 ? run : () => {}));
+      },
+    };
+  }
+  const miniYLabel = (g, str) => text(g, 16, (MT + MB) / 2, str, { rotate: -90, anchor: "middle", size: 18, color: MUTED });
+
+  /* Fig. 2: TU ranking error on the four test sets, HF-only then LF→HF. */
+  FIGS.mini2 = miniBox(1, (g) => {
+    const F = D.final, tests = ["System-ID", "System-OOD", "Energy-ID", "Energy-OOD"];
+    const labs = ["system ID", "system OOD", "energy ID", "energy OOD"];
+    const X = d3.scalePoint().domain(tests).range([ML + 45, MR - 30]);
+    const Y = d3.scaleLinear().domain([0.1, 0.36]).range([MB, MT]);
+    grid(g, Y, [0.1, 0.2, 0.3], ML, MR, false);
+    yAxis(g, Y, ML, [0.1, 0.2, 0.3], d3.format(".1f"));
+    miniYLabel(g, "ranking error ←");
+    tests.forEach((t, i) => text(g, X(t), MB + 26, labs[i], { anchor: "middle", size: 17, color: MUTED }));
+    const items = [];
+    PROTOCOLS.forEach((pr, pi) => tests.forEach((t, ti) => {
+      const v = F[t][pr].AUSE.TU, x = X(t) + (pi ? 13 : -13);
+      const ci = g.append("line").attr("x1", x).attr("x2", x).attr("y1", Y(v[0])).attr("y2", Y(v[0])).attr("stroke", PCOL[pr]).attr("stroke-width", 2.4);
+      const m = marker(g, "TU", x, Y(v[0]), 15, PCOL[pr], { scale: 0.001 });
+      items.push({ ci, m, v, Y, d: pi * 900 + ti * 120 });
+    }));
+    return (anim) => items.forEach((it) => {
+      grow(it.m, anim, it.d);
+      tr(it.ci, anim, 500, it.d + 200).attr("y1", it.Y(it.v[1])).attr("y2", it.Y(it.v[2]));
+    });
+  });
+
+  /* Fig. 3: TU from in- to out-of-distribution, ranking vs calibration, for both shifts. */
+  FIGS.mini3 = miniBox(2, (g) => {
+    const F = D.final, pw = 180, gap = 22, items = [];
+    const Y = d3.scaleLinear().domain([0.1, 0.38]).range([MB, MT + 18]);
+    miniYLabel(g, "ranking error ←");
+    [["System", "new molecules"], ["Energy", "higher energies"]].forEach(([pre, name], k) => {
+      const x0 = ML + k * (pw + gap), X = d3.scaleLog().domain([0.2, 5]).range([x0, x0 + pw]);
+      g.append("rect").attr("x", x0).attr("y", MT + 8).attr("width", pw).attr("height", MB - MT - 8).attr("fill", "none").attr("stroke", "#bbb");
+      text(g, x0 + pw / 2, MT, name, { anchor: "middle", size: 18, weight: 600 });
+      PROTOCOLS.forEach((pr, pi) => {
+        const id = F[`${pre}-ID`][pr], ood = F[`${pre}-OOD`][pr];
+        const a = [X(id.ENCE.TU[0]), Y(id.AUSE.TU[0])], b = [X(ood.ENCE.TU[0]), Y(ood.AUSE.TU[0])];
+        const line = g.append("line").attr("x1", a[0]).attr("y1", a[1]).attr("x2", a[0]).attr("y2", a[1]).attr("stroke", PCOL[pr]).attr("stroke-width", 2.6);
+        const h = marker(g, "TU", a[0], a[1], 15, PCOL[pr], { hollow: true, scale: 0.001 });
+        const gf = g.append("g").attr("opacity", 0), f = marker(gf, "TU", a[0], a[1], 15, PCOL[pr]);
+        items.push({ line, h, gf, f, a, b, d: k * 1100 + pi * 150 });
+      });
+    });
+    text(g, ML + pw + gap / 2, MB + 24, "calibration error →", { anchor: "middle", size: 17, color: MUTED });
+    text(g, ML + pw + gap / 2, MB + 46, "◇ in distribution  →  ◆ out of distribution", { anchor: "middle", size: 16, color: MUTED });
+    return (anim) => items.forEach((it) => {
+      grow(it.h, anim, it.d);
+      tr(it.gf, anim, 200, it.d + 400).attr("opacity", 1);
+      tr(it.f.outer, anim, 1100, it.d + 400, d3.easeCubicInOut).attr("transform", `translate(${it.b[0]},${it.b[1]})`);
+      tr(it.line, anim, 1100, it.d + 400, d3.easeCubicInOut).attr("x2", it.b[0]).attr("y2", it.b[1]);
+    });
+  });
+
+  /* Fig. 4: LF→HF calibration of AU, EU, TU on the energy-shift OOD test set, whole run (pretraining, then fine-tuning). */
+  FIGS.mini4 = miniBox(3, (g) => {
+    const S = D.decomposition.energy.ood.ENCE;
+    const X = d3.scaleLinear().domain([0, 400]).range([ML, MR]), Y = d3.scaleLog().domain([0.3, 300]).range([MB, MT]);
+    g.append("rect").attr("x", X(300)).attr("y", MT).attr("width", X(400) - X(300)).attr("height", MB - MT).attr("fill", FAINT);
+    grid(g, Y, [1, 10, 100], ML, MR, false);
+    yAxis(g, Y, ML, [1, 10, 100]);
+    xAxis(g, X, MB, [0, 100, 200, 300, 400]);
+    miniYLabel(g, "calibration error ←");
+    text(g, X(150), MT + 16, "pretraining (cheap)", { anchor: "middle", size: 17, color: MUTED });
+    text(g, X(350), MT + 16, "fine-tune", { anchor: "middle", size: 17, color: MUTED });
+    text(g, MR, MB + 44, "epoch", { anchor: "end", size: 17, color: MUTED });
+    const P = sweepPanel(g, X, MT, MB);
+    ["AU", "EU", "TU"].forEach((k) => series(P.data, X, Y, S[k], { color: SCOL[k], width: k === "TU" ? 3.2 : 2.6, dash: DASH[k], alpha: 1 }, 300));
+    const lg = g.append("g");
+    [["AU", 0], ["EU", 52], ["TU", 104]].forEach(([k, dx]) => {
+      lg.append("line").attr("x1", ML + 10 + dx).attr("x2", ML + 30 + dx).attr("y1", MB + 40).attr("y2", MB + 40).attr("stroke", SCOL[k]).attr("stroke-width", 3).attr("stroke-dasharray", DASH[k]);
+      text(lg, ML + 34 + dx, MB + 40, k, { size: 16, baseline: "central" });
+    });
+    const run = sweeper([P], null, null);
+    return (anim) => run(0, 400, 2600, anim, 200);
+  });
+
+  /* Fig. 5: AU calibration on the energy-shift OOD test set, accurate-label epochs only, both recipes. */
+  FIGS.mini5 = miniBox(4, (g) => {
+    const H = D.hf_dynamics.energy;
+    const X = d3.scaleLinear().domain([0, 300]).range([ML, MR]), Y = d3.scaleLog().domain([1, 300]).range([MB, MT]);
+    grid(g, Y, [1, 10, 100], ML, MR, false);
+    yAxis(g, Y, ML, [1, 10, 100]);
+    xAxis(g, X, MB, [0, 100, 200, 300]);
+    miniYLabel(g, "AU calibration error ←");
+    text(g, MR, MB + 44, "epochs on accurate labels", { anchor: "end", size: 17, color: MUTED });
+    const P = sweepPanel(g, X, MT, MB);
+    PROTOCOLS.forEach((pr) => series(P.data, X, Y, H[pr].ENCE.AU, { color: PCOL[pr], width: 3, dash: null, alpha: 1 }));
+    PROTOCOLS.forEach((pr, i) => text(g, X(165) + i * 100, MB - 16, pr, { size: 17, weight: 700, color: PCOL[pr], baseline: "central" }));
+    const run = sweeper([P], null, null);
+    return (anim) => run(0, 300, 2400, anim, 200);
+  });
+
+  /* Fig. 6a: acquisition gain over random picks, by signal, for both recipes. */
+  FIGS.mini6 = miniBox(5, (g) => {
+    const A = D.acquisition.gains, xs = { "HF-only": [0, 1, 2], "LF→HF": [3.6, 4.6, 5.6] };
+    const X = d3.scaleLinear().domain([-0.7, 6.3]).range([ML, MR]), Y = d3.scaleLinear().domain([0, 3.3]).range([MB, MT]);
+    grid(g, Y, [0, 1, 2, 3], ML, MR, false);
+    yAxis(g, Y, ML, [0, 1, 2, 3]);
+    miniYLabel(g, "gain over random →");
+    const items = [];
+    PROTOCOLS.forEach((pr, pi) => {
+      SIGNALS.forEach((sg, i) => {
+        const v = A[pr][sg], x = X(xs[pr][i]);
+        text(g, x, MB + 22, sg, { anchor: "middle", size: 16, color: MUTED });
+        const ci = g.append("line").attr("x1", x).attr("x2", x).attr("y1", Y(0)).attr("y2", Y(0)).attr("stroke", PCOL[pr]).attr("stroke-width", 2.6).attr("opacity", 0);
+        const gm = g.append("g").attr("opacity", 0), m = marker(gm, sg, x, Y(0), 15, PCOL[pr]);
+        items.push({ ci, gm, m, v, x, d: pi * 900 + i * 140 });
+      });
+      text(g, X(d3.mean(xs[pr])), MB + 44, pr, { anchor: "middle", size: 18, weight: 700, color: PCOL[pr] });
+    });
+    return (anim) => items.forEach((it) => {
+      tr(it.gm, anim, 150, it.d).attr("opacity", 1);
+      tr(it.m.outer, anim, 700, it.d, d3.easeBackOut).attr("transform", `translate(${it.x},${Y(it.v.mean)})`);
+      tr(it.ci, anim, 500, it.d + 300).attr("opacity", 1).attr("y1", Y(it.v.lo)).attr("y2", Y(it.v.hi));
+    });
+  });
+
+  /* System shift: molecules never seen in training. */
+  FIGS.shift_system = {
+    w: 680, h: 360,
+    build(svg) {
+      const gl = svg.append("g").attr("transform", "translate(0,-100)");
+      const train = [["ethanol", 110, 190], ["formaldehyde", 290, 190], ["methylamine", 110, 350], ["water", 290, 350]];
+      const tg = train.map(([n, x, y]) => mol(gl, n, x, y, 46).attr("opacity", 0));
+      text(gl, 200, 450, "training", { size: 24, anchor: "middle", weight: 700, color: "#13897d" });
+      gl.append("rect").attr("x", 20).attr("y", 112).attr("width", 360).attr("height", 305).attr("rx", 18).attr("fill", "none").attr("stroke", "#13897d").attr("stroke-width", 2.4);
+      const test = gl.append("g").attr("opacity", 0);
+      test.append("rect").attr("x", 430).attr("y", 112).attr("width", 230).attr("height", 305).attr("rx", 18).attr("fill", "none").attr("stroke", "#e05a2b").attr("stroke-width", 2.4).attr("stroke-dasharray", "8,6");
+      mol(test, "formamide", 545, 190, 46); mol(test, "hcn", 545, 350, 46);
+      text(test, 545, 450, "test: new molecules", { size: 24, anchor: "middle", weight: 700, color: "#e05a2b" });
+      return [(anim) => { tg.forEach((t, i) => tr(t, anim, 400, 200 + i * 150).attr("opacity", 1)); tr(test, anim, 500, 1000).attr("opacity", 1); }];
+    },
+  };
+
+  /* Energy shift: known molecules, higher-energy shapes. */
+  FIGS.shift_energy = {
+    w: 680, h: 360,
+    build(svg) {
+      const gr = svg.append("g").attr("transform", "translate(-780,-90)");
+      const x0 = 800, x1 = 1440, top = 110, base = 410;
+      const X = d3.scaleLinear().domain([-1.6, 1.6]).range([x0 + 20, x1 - 20]), Y = d3.scaleLinear().domain([0, 2.7]).range([base, top]);
+      const f = (x) => x * x, cut = 1.0;
+      gr.append("rect").attr("x", x0).attr("width", x1 - x0).attr("y", Y(2.7)).attr("height", Y(cut) - Y(2.7)).attr("fill", "#e05a2b").attr("opacity", 0.07);
+      gr.append("rect").attr("x", x0).attr("width", x1 - x0).attr("y", Y(cut)).attr("height", Y(0) - Y(cut)).attr("fill", "#13897d").attr("opacity", 0.07);
+      gr.append("line").attr("x1", x0).attr("x2", x1).attr("y1", Y(cut)).attr("y2", Y(cut)).attr("stroke", "#8a8a8a").attr("stroke-width", 1.6).attr("stroke-dasharray", "7,5");
+      gr.append("path").attr("d", d3.line().x((x) => X(x)).y((x) => Y(f(x)))(d3.range(-1.6, 1.601, 0.02))).attr("fill", "none").attr("stroke", INK).attr("stroke-width", 3.2);
+      const arr = arrowDefs(svg, "#444");
+      gr.append("line").attr("x1", x0).attr("x2", x0).attr("y1", base).attr("y2", top - 14).attr("stroke", "#444").attr("stroke-width", 1.6).attr("marker-end", arr);
+      text(gr, x0 - 14, (top + base) / 2, "energy", { rotate: -90, anchor: "middle", size: 23 });
+      const pts = d3.range(-1.55, 1.56, 0.1).map((x) => [x, f(x)]);
+      const dots = pts.map(([x, y]) => gr.append("circle").attr("cx", X(x)).attr("cy", Y(y)).attr("r", 0)
+        .attr("fill", y <= cut ? "#13897d" : "#e05a2b").attr("stroke", "white").attr("stroke-width", 1.3));
+      text(gr, X(0), Y(cut) + 30, "training: low-energy shapes", { size: 22, anchor: "middle", color: "#13897d", weight: 700 });
+      const hi = gr.append("g").attr("opacity", 0);
+      text(hi, X(0), Y(2.45), "test: higher-energy shapes", { size: 22, anchor: "middle", color: "#e05a2b", weight: 700 });
+      mol(gr, "formaldehyde", X(0), Y(0.42), 30);
+      mol(hi, "formaldehyde", X(0), Y(1.75), 30, [[0, 0], [0.55, 0], [-0.1, 0.45], [-0.25, -0.1]]);
+      return [(anim) => {
+        dots.forEach((d, i) => { const low = pts[i][1] <= cut; tr(d, anim, 300, (low ? 200 : 1300) + i * 30).attr("r", 7); });
+        tr(hi, anim, 500, 1500).attr("opacity", 1);
+      }];
+    },
+  };
+
+  /* Slide 8: seven predictions, their actual error and their error bar, all drawn at once. Calibration: error bar = error.
+     Then the error bars become too small but keep the order: sorting by them still sorts the errors. */
+  FIGS.jobs = {
+    w: 960, h: 600,
+    build(svg) {
+      const names = ["ethanol", "formaldehyde", "methylamine", "water", "hcn", "formamide", "acetaldehyde"];
+      const err = [1.9, 0.6, 2.6, 1.1, 0.35, 2.2, 3.4];
+      const wig = [1.0, 0.93, 1.06, 0.95, 1.1, 0.97, 1.04];
+      const small = err.map((e, i) => 0.38 * e * wig[i]);
+      const base = 440, Y = d3.scaleLinear().domain([0, 3.9]).range([base, 80]), cxs = d3.range(7).map((k) => 160 + k * 115);
+      const order = d3.range(7).sort((a, b) => small[a] - small[b]), slot = [];
+      order.forEach((i, k) => { slot[i] = k; });
+      const g = svg.append("g");
+      g.append("line").attr("x1", 80).attr("x2", 920).attr("y1", base).attr("y2", base).attr("stroke", "#444").attr("stroke-width", 1.6);
+      text(g, 60, (base + 80) / 2, "size", { rotate: -90, anchor: "middle", size: 24, color: MUTED });
+      legend(svg, [{ patch: true, color: "#9aa0a3", label: "actual error" }, { patch: true, color: "#e05a2b", label: "error bar (uncertainty)" }], 500, 30, 22);
+      const cols = err.map((e, i) => {
+        const c = g.append("g").attr("transform", `translate(${cxs[i]},0)`);
+        const eb = c.append("rect").attr("x", -31).attr("width", 29).attr("y", base).attr("height", 0).attr("fill", "#9aa0a3");
+        const ub = c.append("rect").attr("x", 2).attr("width", 29).attr("y", base).attr("height", 0).attr("fill", "#e05a2b");
+        const mg = c.append("g").attr("opacity", 0);
+        mol(mg, names[i], 0, 505, names[i] === "ethanol" || names[i] === "acetaldehyde" || names[i] === "formamide" ? 24 : 28);
+        return { c, eb, ub, mg };
+      });
+      const setU = (sel, v, anim, delay) => tr(sel, anim, 700, delay).attr("y", Y(v)).attr("height", base - Y(v));
+      const tooSmall = g.append("g").attr("opacity", 0);
+      const kt = order[6], xt = cxs[6];
+      const arrS = arrowDefs(svg, "#c0443d");
+      tooSmall.append("line").attr("x1", xt + 44).attr("x2", xt + 44).attr("y1", Y(err[kt]) + 4).attr("y2", Y(small[kt]) - 4)
+        .attr("stroke", "#c0443d").attr("stroke-width", 2.6).attr("marker-start", arrS).attr("marker-end", arrS);
+      halo(text(tooSmall, xt + 4, Y(err[kt]) - 22, "too small", { size: 23, weight: 700, color: "#c0443d", anchor: "middle" }));
+      return [
+        (anim) => {
+          cols.forEach((o, i) => {
+            tr(o.mg, anim, 400, 100).attr("opacity", 1);
+            setU(o.eb, err[i], anim, 200); setU(o.ub, err[i], anim, 200);
+          });
+        },
+        (anim) => {
+          cols.forEach((o, i) => {
+            setU(o.ub, small[i], anim, 200);
+            tr(o.c, anim, 900, 1300, d3.easeCubicInOut).attr("transform", `translate(${cxs[slot[i]]},0)`);
+          });
+          tr(tooSmall, anim, 500, 2400).attr("opacity", 1);
+        },
+      ];
+    },
+  };
+
+  /* Slide 9: a 1-D toy with the classical definitions. A gap in the data (lack of knowledge: EU) and a
+     noisy region (inherent randomness: AU). One prediction, no ensemble (the decomposition is shown as theory under it, slide 9). */
+  FIGS.sources = {
+    w: 960, h: 560,
+    build(svg) {
+      const x0 = 80, x1 = 920, top = 40, base = 480;
+      const X = d3.scaleLinear().domain([0, 10]).range([x0, x1]), Y = d3.scaleLinear().domain([-2.4, 2.8]).range([base, top]);
+      const f = (x) => 0.9 * Math.sin(0.7 * x + 0.3) + 0.1 * x - 0.3;
+      const noise = (x) => 0.06 + 0.5 / (1 + Math.exp(-(x - 6) / 0.35));
+      const r = rng(11), pts = [];
+      for (const x of d3.range(0.4, 3.45, 0.2)) pts.push([x + 0.06 * normal(r), 0]);
+      for (const x of d3.range(6.6, 9.65, 0.2)) pts.push([x + 0.06 * normal(r), 0]);
+      pts.forEach((p) => { p[1] = f(p[0]) + noise(p[0]) * normal(r); });
+      const gap = (x) => Math.exp(-(((x - 5) / 1.25) ** 2)), amp = [-1.05, -0.5, 0.05, 0.5, 1.0], tilt = [0.3, -0.2, 0.1, -0.3, 0.2];
+      const member = (k) => (x) => f(x) + amp[k] * gap(x) + 0.05 * tilt[k] * (x - 5) * (1 - gap(x)) * 0.3;
+      const xs = d3.range(0, 10.001, 0.04), mean = (x) => d3.mean(amp.map((_, k) => member(k)(x)));
+      const g = svg.append("g"), arr = arrowDefs(svg, "#444");
+      g.append("line").attr("x1", x0).attr("x2", x0).attr("y1", base).attr("y2", top - 14).attr("stroke", "#444").attr("stroke-width", 1.6).attr("marker-end", arr);
+      g.append("line").attr("x1", x0).attr("x2", x1 + 14).attr("y1", base).attr("y2", base).attr("stroke", "#444").attr("stroke-width", 1.6).attr("marker-end", arr);
+      text(g, x0 - 16, (top + base) / 2, "energy", { rotate: -90, anchor: "middle", size: 24 });
+      text(g, (x0 + x1) / 2, base + 38, "atomic configuration", { anchor: "middle", size: 24 });
+      const euBand = g.append("path").datum(xs).attr("fill", SCOL.EU).attr("opacity", 0)
+        .attr("d", d3.area().x((x) => X(x)).y0((x) => Y(d3.min(amp, (_, k) => member(k)(x)) - 0.03)).y1((x) => Y(d3.max(amp, (_, k) => member(k)(x)) + 0.03)));
+      const auBand = g.append("path").datum(xs).attr("fill", SCOL.AU).attr("opacity", 0)
+        .attr("d", d3.area().x((x) => X(x)).y0((x) => Y(mean(x) - 2.2 * noise(x))).y1((x) => Y(mean(x) + 2.2 * noise(x))));
+      const pred = g.append("path").datum(xs).attr("d", d3.line().x((x) => X(x)).y((x) => Y(mean(x)))).attr("fill", "none")
+        .attr("stroke", "#1f2d33").attr("stroke-width", 3.4);
+      const plen = pred.node().getTotalLength();
+      pred.attr("stroke-dasharray", `${plen} ${plen}`).attr("stroke-dashoffset", plen);
+      const dots = pts.map(([x, y]) => g.append("circle").attr("cx", X(x)).attr("cy", Y(y)).attr("r", 0).attr("fill", "#1f2d33").attr("stroke", "white").attr("stroke-width", 1.3));
+      const eu = g.append("g").attr("opacity", 0), au = g.append("g").attr("opacity", 0);
+      halo(text(eu, X(4.6), Y(2.25), "no data here:", { size: 24, anchor: "middle", color: "#a85d0c" }));
+      halo(text(eu, X(4.6), Y(1.75), "lack of knowledge", { size: 27, weight: 800, anchor: "middle", color: "#a85d0c" }));
+      halo(text(au, X(8.4), Y(2.45), "noisy data:", { size: 24, anchor: "middle", color: "#1f4f8f" }));
+      halo(text(au, X(8.4), Y(1.95), "inherent randomness", { size: 27, weight: 800, anchor: "middle", color: "#1f4f8f" }));
+      return [
+        (anim) => {
+          dots.forEach((d, i) => tr(d, anim, 400, 200 + i * 35, d3.easeBackOut).attr("r", 6.5));
+          tr(pred, anim, 1400, 1500, d3.easeCubicInOut).attr("stroke-dashoffset", 0);
+        },
+        (anim) => { tr(euBand, anim, 800).attr("opacity", 0.24); tr(eu, anim, 500, 400).attr("opacity", 1); },
+        (anim) => { tr(auBand, anim, 800).attr("opacity", 0.18); tr(au, anim, 500, 400).attr("opacity", 1); },
+      ];
+    },
+  };
+
+  /* Slide 10: both shifts side by side, the second on click. */
+  FIGS.shifts = {
+    w: 1420, h: 370,
+    build(svg) {
+      const a = svg.append("g"), b = svg.append("g").attr("opacity", 0);
+      const sa = FIGS.shift_system.build(a);
+      const sb = FIGS.shift_energy.build(b.append("g").attr("transform", "translate(740,0)"));
+      return [sa[0], (anim) => { tr(b, anim, 300).attr("opacity", 1); sb[0](anim); }];
+    },
+  };
+
+  /* Variants of the ensemble and error-band figures. */
+  /* Former slide 10 (removed from the main slides 2026-12-10; unused): hidden until "Practice" (click 1: members + AU), then EU, then TU. */
+  FIGS.ensemble_dec = {
+    w: 920, h: 470,
+    build(svg) {
+      const g = svg.append("g").attr("opacity", 0), s = FIGS.ensemble.build(g);
+      return [() => {}, (anim) => {
+        tr(g, anim, 300).attr("opacity", 1); s[0](anim);
+        if (anim) setTimeout(() => s[2](true), 1500); else s[2](false);
+      }, s[1], s[3]];
+    },
+  };
+  /* Paper Fig. 6a only (teaser 2 in the 10-minute talk): 0 HF-only gains · 1 LF→HF gains. */
+  FIGS.acquisition_a = { w: 500, h: 620, build(svg) { return FIGS.acquisition.build(svg, true); } };
+  FIGS.wish_band = { w: 960, h: 600, build(svg) { const s = FIGS.wish.build(svg); return [s[0]]; } };
+
+  /* Paper Fig. 2 without the EU-focus step (teaser in the 10-minute talk). */
+  FIGS.final_short = {
+    w: 900, h: 640,
+    build(svg) { const s = FIGS.final.build(svg); return [s[0], s[1], s[3]]; },
   };
 
   // ------------------------------------------------------------------ controller
