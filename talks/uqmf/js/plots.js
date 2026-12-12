@@ -894,21 +894,15 @@
       const tip = [+arrows[2].attr("x2"), +arrows[2].attr("y2")];
       place(0, 0);
       halo(text(fLab, tip[0] + 14, tip[1] - 6, "force", { size: 27, weight: 700, color: "#e05a2b", baseline: "central" }));
+      /* Static (user, 2026-12-12): forces and a full MD period of trails shown together, no animation. */
       const T = 1;
-      return [
-        (anim) => {
-          if (!anim) { place(0, 1); fLab.attr("opacity", 1); return; }
-          g.transition().delay(500).duration(900).ease(d3.easeCubicOut).tween("grow", () => (u) => place(0, u));
-          tr(fLab, anim, 500, 1300).attr("opacity", 1);
-        },
-        (anim) => {
-          tr(fLab, anim, 300).attr("opacity", 0);
-          const hist = FORM.el.map(() => []);
-          const draw = (t) => { const P = place(t); P.forEach((p, i) => hist[i].push(p)); tpaths.forEach((p, i) => p.attr("d", d3.line()(hist[i]))); };
-          if (!anim) { for (let k = 0; k <= 250; k++) draw((k / 250) * T); return; }
-          g.transition().duration(5000).ease(d3.easeLinear).tween("md", () => (u) => draw(u * T));
-        },
-      ];
+      return [() => {
+        const hist = FORM.el.map(() => []);
+        for (let k = 0; k <= 250; k++) { const P = place((k / 250) * T); P.forEach((pt, i) => hist[i].push(pt)); }
+        tpaths.forEach((pa, i) => pa.attr("d", d3.line()(hist[i])));
+        place(0, 1);
+        fLab.attr("opacity", 1);
+      }];
     },
   };
 
@@ -1080,7 +1074,7 @@
         items.push({ line, h, gf, f, a, b, d: k * 1100 + pi * 150 });
       });
     });
-    text(g, ML + pw + gap / 2, MB + 24, "calibration error →", { anchor: "middle", size: 17, color: MUTED });
+    text(g, ML + pw + gap / 2, MB + 24, "calibration error ←", { anchor: "middle", size: 17, color: MUTED });
     text(g, ML + pw + gap / 2, MB + 46, "◇ in distribution  →  ◆ out of distribution", { anchor: "middle", size: 16, color: MUTED });
     return (anim) => items.forEach((it) => {
       grow(it.h, anim, it.d);
@@ -1319,6 +1313,18 @@
       }, s[1], s[3]];
     },
   };
+  /* Slide 9 (user 2026-12-12): data, prediction and the EU band in one step (the click that shows the content), then AU. */
+  FIGS.sources_eu = {
+    w: 960, h: 560,
+    build(svg) {
+      const g = svg.append("g"), s = FIGS.sources.build(g);
+      return [(anim) => {
+        s[0](anim);
+        if (!anim) { s[1](false); return; }
+        setTimeout(() => { if (g.node().isConnected) s[1](true); }, 2700);
+      }, s[2]];
+    },
+  };
   /* Paper Fig. 6a only (teaser 2 in the 10-minute talk): 0 HF-only gains · 1 LF→HF gains. */
   FIGS.acquisition_a = { w: 500, h: 620, build(svg) { return FIGS.acquisition.build(svg, true); } };
   FIGS.wish_band = { w: 960, h: 600, build(svg) { const s = FIGS.wish.build(svg); return [s[0]]; } };
@@ -1344,6 +1350,22 @@
       const svg = d3.select(this.el).append("svg").attr("viewBox", `0 0 ${this.spec.w} ${this.spec.h}`)
         .attr("role", "img").attr("aria-label", this.el.dataset.fig);
       this.steps = this.spec.build(svg);
+      /* data-fold="k": steps 0..k play together on slide entry (item 1 of the findings is visible from the
+         start, user 2026-12-12), chained by data-fold-delays (ms after each step); later steps shift down. */
+      const k = +(this.el.dataset.fold || 0);
+      if (k > 0) {
+        const steps = this.steps, delays = (this.el.dataset.foldDelays || "").split(",").map(Number), node = svg.node();
+        const first = (anim) => {
+          if (!anim) { for (let i = 0; i <= k; i++) steps[i](false); return; }
+          steps[0](true);
+          let t = 0;
+          for (let i = 1; i <= k; i++) {
+            t += delays[i - 1] || 1200;
+            setTimeout(() => { if (node.isConnected) steps[i](true); }, t);
+          }
+        };
+        this.steps = [first, ...steps.slice(k + 1)];
+      }
     }
     /* Show step n: animate only when advancing by one, otherwise jump there. */
     goto(n, anim) {
@@ -1365,13 +1387,6 @@
       this.goto(n, true);
     }
     last() { this.goto(99, false); }
-    /* Empty the slot (title-first slides before their first click). */
-    clear() {
-      d3.select(this.el).selectAll("*").interrupt();
-      this.el.innerHTML = "";
-      this.steps = null;
-      this.n = -1;
-    }
   }
 
   window.UQFigures = { Figure, FIGS };
